@@ -31,3 +31,6 @@ Une seule clé, la même des deux côtés :
 
 Aucune variable Discord n'est nécessaire côté OpenCut. La session dure 24 h.
 Tant que `ROOKY_API_KEY` est vide, la page affiche « Connexion indisponible ».
+
+Logo de la page de connexion : `ACCESS_LOGO_URL=<adresse https de l'image>`
+(par exemple le logo du site de redirection). Vide = logo OpenCut.

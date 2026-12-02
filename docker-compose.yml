@@ -67,6 +67,7 @@ services:
       - ROOKY_API_KEY=${ROOKY_API_KEY:-}
       - ROOKY_APP=${ROOKY_APP:-opencut}
       - ROOKY_URL=${ROOKY_URL:-https://bot.rooky.fr}
+      - ACCESS_LOGO_URL=${ACCESS_LOGO_URL:-}
     depends_on:
       db:
         condition: service_healthy
