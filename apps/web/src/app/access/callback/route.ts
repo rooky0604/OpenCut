@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
 	ACCESS_COOKIE,
+	REAUTH_COOKIE,
 	SESSION_TTL_SECONDS,
 	STATE_COOKIE,
 	createSessionToken,
@@ -45,5 +46,6 @@ export function GET(request: NextRequest) {
 		maxAge: SESSION_TTL_SECONDS,
 	});
 	response.cookies.delete({ name: STATE_COOKIE, path: "/access" });
+	response.cookies.delete({ name: REAUTH_COOKIE, path: "/access" });
 	return response;
 }

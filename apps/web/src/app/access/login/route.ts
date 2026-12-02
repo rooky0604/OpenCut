@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
 import {
+	REAUTH_COOKIE,
 	STATE_COOKIE,
 	getAccessConfig,
 	getSiteUrl,
@@ -17,6 +18,9 @@ export function GET(request: NextRequest) {
 	const ssoUrl = new URL("/sso", config.rookyUrl);
 	ssoUrl.searchParams.set("app", config.appName);
 	ssoUrl.searchParams.set("state", state);
+	if (request.cookies.get(REAUTH_COOKIE)?.value === "1") {
+		ssoUrl.searchParams.set("reauth", "1");
+	}
 
 	const response = NextResponse.redirect(ssoUrl);
 	response.cookies.set(STATE_COOKIE, `${state}|${next}`, {

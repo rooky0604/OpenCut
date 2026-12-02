@@ -9,6 +9,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  */
 export const ACCESS_COOKIE = "oc_access";
 export const STATE_COOKIE = "oc_access_state";
+/** Set on logout: the next sign-in asks bot.rooky.fr to go through Discord again. */
+export const REAUTH_COOKIE = "oc_access_reauth";
 export const SESSION_TTL_SECONDS = 60 * 60 * 24;
 
 /** Public base URL of the site (route handlers behind a proxy only see the internal host). */
