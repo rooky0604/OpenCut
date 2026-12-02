@@ -1,5 +1,5 @@
 services:
-  web:
+  opencut:
     build:
       context: .
       dockerfile: Dockerfile

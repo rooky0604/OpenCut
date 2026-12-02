@@ -12,7 +12,7 @@ requises par l'interface web actuelle.
 4. Conserver `docker-compose.yml` comme chemin du fichier Compose, puis lancer
    **Deploy**.
 5. Dans l'onglet **Domains**, ajouter le domaine avec :
-   - Service : `web`
+   - Service : `opencut`
    - Container port : `3000`
    - Path : `/`
    - HTTPS : activé
@@ -27,7 +27,7 @@ conteneur sans publier le port 3000 sur Internet.
 Après le déploiement, les logs doivent contenir le démarrage du serveur Nitro.
 Le conteneur doit passer à l'état `healthy` et la page `/` doit répondre en HTTP
 200. En cas de `Bad Gateway`, vérifier que le domaine Dokploy cible bien le
-service `web` et le port `3000`.
+service `opencut` et le port `3000`.
 
 ## Variables d'environnement
 
