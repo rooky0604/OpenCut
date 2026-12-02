@@ -17,28 +17,21 @@ Le schéma de base de données est créé automatiquement au premier démarrage
 (volume Postgres vide). Si `POSTGRES_PASSWORD` change après le premier
 déploiement, il faut supprimer le volume `postgres_data`.
 
-## Accès réservé via Discord
+## Accès réservé aux modérateurs rooky-tv
 
-Le site entier est protégé par une connexion Discord dès que les variables
-`DISCORD_*` sont renseignées. Seuls les membres du serveur ayant un des rôles
-listés (ou le propriétaire / un administrateur du serveur) peuvent entrer.
-
-1. https://discord.com/developers/applications → ton application (celle du bot)
-   → **OAuth2** :
-   - copier **Client ID** et **Client Secret** (Reset Secret si besoin) ;
-   - **Redirects** → ajouter `https://open.rooky.fr/access/callback`.
-2. Dans Discord : Paramètres → Avancés → **Mode développeur**, puis clic droit
-   sur le serveur → *Copier l'identifiant du serveur*, et clic droit sur chaque
-   rôle (Paramètres du serveur → Rôles) → *Copier l'identifiant du rôle*.
-3. Variables Dokploy :
+Connexion Discord (même application que le bot), puis l'API de bot.rooky.fr
+(`POST /api/v1/access`) décide : propriétaire, administrateurs et modérateurs
+actifs ont accès.
 
 ```
-DISCORD_CLIENT_ID=<client id>
-DISCORD_CLIENT_SECRET=<client secret>
-DISCORD_GUILD_ID=<id du serveur>
-DISCORD_ROLE_IDS=<id rôle modérateur>,<id rôle admin>,...
+DISCORD_CLIENT_ID=<identique au bot>
+DISCORD_OAUTH_CLIENT_SECRET=<identique au bot>
+DISCORD_OWNER_ID=<identique au bot>
+ROOKY_API_KEY=<la clé « opencut » déclarée dans EXTERNAL_API_KEYS sur bot.rooky.fr>
 ```
 
-Si `DISCORD_ROLE_IDS` est vide, tout membre du serveur a accès. La session dure
-7 jours. Le bot n'a pas besoin d'être en ligne : seule l'application OAuth2 est
-utilisée.
+Côté bot.rooky.fr : `EXTERNAL_API_KEYS=opencut:<même clé>`.
+`DISCORD_TOKEN` et `GUILD_ID` peuvent être présents, ils ne sont pas utilisés.
+Dans le portail développeur Discord (OAuth2 → Redirects), ajouter
+`https://open.rooky.fr/access/callback`. La session dure 24 h.
+Tant que ces variables sont vides, le site reste ouvert.

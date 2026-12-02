@@ -62,12 +62,14 @@ services:
       - MARBLE_WORKSPACE_KEY=${MARBLE_WORKSPACE_KEY:-placeholder}
       - FREESOUND_CLIENT_ID=${FREESOUND_CLIENT_ID:-}
       - FREESOUND_API_KEY=${FREESOUND_API_KEY:-}
-      # Discord access gate (disabled when DISCORD_CLIENT_ID is empty)
+      # Access reserved to rooky-tv moderators (same variable names as the bot)
       - SITE_URL=${SITE_URL:-https://open.rooky.fr}
       - DISCORD_CLIENT_ID=${DISCORD_CLIENT_ID:-}
-      - DISCORD_CLIENT_SECRET=${DISCORD_CLIENT_SECRET:-}
-      - DISCORD_GUILD_ID=${DISCORD_GUILD_ID:-}
-      - DISCORD_ROLE_IDS=${DISCORD_ROLE_IDS:-}
+      - DISCORD_OAUTH_CLIENT_SECRET=${DISCORD_OAUTH_CLIENT_SECRET:-}
+      - DISCORD_OWNER_ID=${DISCORD_OWNER_ID:-}
+      - ROOKY_API_KEY=${ROOKY_API_KEY:-}
+      - ROOKY_API_URL=${ROOKY_API_URL:-https://bot.rooky.fr}
+      - ROOKY_MIN_ROLE=${ROOKY_MIN_ROLE:-moderator}
     depends_on:
       db:
         condition: service_healthy

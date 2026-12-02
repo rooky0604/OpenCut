@@ -1,19 +1,22 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
- * Discord-gated access to the whole site.
- * Enabled when DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET and DISCORD_GUILD_ID are set.
+ * Site access reserved to rooky-tv moderators (or higher).
+ * Login with Discord (same application as the bot), then bot.rooky.fr decides.
+ * Variables: DISCORD_CLIENT_ID, DISCORD_OAUTH_CLIENT_SECRET, DISCORD_OWNER_ID (same as
+ * the bot), ROOKY_API_KEY (key for the bot.rooky.fr /api/v1/access API),
+ * ROOKY_API_URL (default https://bot.rooky.fr), ROOKY_MIN_ROLE (default moderator).
  */
 export const ACCESS_COOKIE = "oc_access";
 export const STATE_COOKIE = "oc_access_state";
-export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
+export const SESSION_TTL_SECONDS = 60 * 60 * 24;
 
 export function getDiscordConfig() {
 	const clientId = process.env.DISCORD_CLIENT_ID;
-	const clientSecret = process.env.DISCORD_CLIENT_SECRET;
-	const guildId = process.env.DISCORD_GUILD_ID;
-	if (!clientId || !clientSecret || !guildId) return null;
-	const roleIds = (process.env.DISCORD_ROLE_IDS ?? "")
+	const clientSecret = process.env.DISCORD_OAUTH_CLIENT_SECRET;
+	const apiKey = process.env.ROOKY_API_KEY;
+	if (!clientId || !clientSecret || !apiKey) return null;
+	const ownerIds = (process.env.DISCORD_OWNER_ID ?? "")
 		.split(",")
 		.map((id) => id.trim())
 		.filter(Boolean);
@@ -22,17 +25,24 @@ export function getDiscordConfig() {
 		process.env.NEXT_PUBLIC_SITE_URL ??
 		"http://localhost:3000"
 	).replace(/\/$/, "");
+	const apiUrl = (process.env.ROOKY_API_URL || "https://bot.rooky.fr").replace(
+		/\/$/,
+		"",
+	);
+	const minRole = process.env.ROOKY_MIN_ROLE || "moderator";
 	return {
 		clientId,
 		clientSecret,
-		guildId,
-		roleIds,
+		apiKey,
+		apiUrl,
+		minRole,
+		ownerIds,
 		redirectUri: `${siteUrl}/access/callback`,
 	};
 }
 
 function getSecret(): string {
-	return process.env.BETTER_AUTH_SECRET ?? "";
+	return process.env.BETTER_AUTH_SECRET || process.env.ROOKY_API_KEY || "";
 }
 
 function sign(payload: string): string {

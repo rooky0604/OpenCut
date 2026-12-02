@@ -19,25 +19,27 @@ function deny(message: string, status = 403) {
 	});
 }
 
-const ADMINISTRATOR = BigInt(0x8);
-
-/** Server owner and members with the Administrator permission always get in. */
-async function isOwnerOrAdmin(accessToken: string, guildId: string) {
-	const response = await fetch("https://discord.com/api/users/@me/guilds", {
-		headers: { authorization: `Bearer ${accessToken}` },
-	});
-	if (!response.ok) return false;
-	const guilds = (await response.json()) as Array<{
-		id: string;
-		owner?: boolean;
-		permissions?: string;
-	}>;
-	const guild = guilds.find((g) => g.id === guildId);
-	if (!guild) return false;
-	return (
-		guild.owner === true ||
-		(BigInt(guild.permissions ?? "0") & ADMINISTRATOR) === ADMINISTRATOR
-	);
+/** Ask bot.rooky.fr whether this Discord user is moderator or higher. */
+async function checkWithBotSite(
+	config: NonNullable<ReturnType<typeof getDiscordConfig>>,
+	userId: string,
+): Promise<boolean | null> {
+	try {
+		const response = await fetch(`${config.apiUrl}/api/v1/access`, {
+			method: "POST",
+			headers: {
+				"content-type": "application/json",
+				authorization: `Bearer ${config.apiKey}`,
+			},
+			body: JSON.stringify({ userId, minRole: config.minRole }),
+			signal: AbortSignal.timeout(10000),
+		});
+		if (!response.ok) return null;
+		const data = (await response.json()) as { allowed?: boolean };
+		return data.allowed === true;
+	} catch {
+		return null;
+	}
 }
 
 export async function GET(request: NextRequest) {
@@ -70,41 +72,32 @@ export async function GET(request: NextRequest) {
 		access_token: string;
 	};
 
-	const memberResponse = await fetch(
-		`https://discord.com/api/users/@me/guilds/${config.guildId}/member`,
-		{ headers: { authorization: `Bearer ${accessToken}` } },
-	);
-	if (memberResponse.status === 404) {
-		return deny("Tu dois être membre du serveur Discord.");
-	}
-	if (!memberResponse.ok) return deny("Impossible de vérifier ton accès.", 502);
+	const userResponse = await fetch("https://discord.com/api/users/@me", {
+		headers: { authorization: `Bearer ${accessToken}` },
+	});
+	if (!userResponse.ok) return deny("Impossible de lire ton compte Discord.", 502);
+	const { id: userId } = (await userResponse.json()) as { id: string };
 
-	const member = (await memberResponse.json()) as {
-		user?: { id: string };
-		roles: string[];
-	};
-	if (
-		config.roleIds.length > 0 &&
-		!member.roles.some((role) => config.roleIds.includes(role)) &&
-		!(await isOwnerOrAdmin(accessToken, config.guildId))
-	) {
-		return deny("Tu n'as pas le rôle requis sur le serveur Discord.");
+	if (!config.ownerIds.includes(userId)) {
+		const allowed = await checkWithBotSite(config, userId);
+		if (allowed === null) {
+			return deny("bot.rooky.fr ne répond pas, réessaie dans un instant.", 503);
+		}
+		if (!allowed) {
+			return deny("Accès réservé aux modérateurs (ou plus) de rooky-tv.");
+		}
 	}
 
 	const response = NextResponse.redirect(
 		new URL(sanitizeNextPath(rawNext), config.redirectUri),
 	);
-	response.cookies.set(
-		ACCESS_COOKIE,
-		createSessionToken(member.user?.id ?? "unknown"),
-		{
-			httpOnly: true,
-			secure: config.redirectUri.startsWith("https://"),
-			sameSite: "lax",
-			path: "/",
-			maxAge: SESSION_TTL_SECONDS,
-		},
-	);
+	response.cookies.set(ACCESS_COOKIE, createSessionToken(userId), {
+		httpOnly: true,
+		secure: config.redirectUri.startsWith("https://"),
+		sameSite: "lax",
+		path: "/",
+		maxAge: SESSION_TTL_SECONDS,
+	});
 	response.cookies.delete({ name: STATE_COOKIE, path: "/access" });
 	return response;
 }

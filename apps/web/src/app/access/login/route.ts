@@ -17,7 +17,7 @@ export function GET(request: NextRequest) {
 	authorizeUrl.searchParams.set("client_id", config.clientId);
 	authorizeUrl.searchParams.set("response_type", "code");
 	authorizeUrl.searchParams.set("redirect_uri", config.redirectUri);
-	authorizeUrl.searchParams.set("scope", "identify guilds guilds.members.read");
+	authorizeUrl.searchParams.set("scope", "identify");
 	authorizeUrl.searchParams.set("state", state);
 	authorizeUrl.searchParams.set("prompt", "none");
 
