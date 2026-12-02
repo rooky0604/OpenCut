@@ -1,6 +1,6 @@
 # Déploiement sur Dokploy (OpenCut classic)
 
-1. Service Docker Compose, branche `classic`, fichier `docker-compose.yml`.
+1. Service Docker Compose, branche `main`, fichier `docker-compose.yml`.
 2. Onglet **Domains** : service `opencut`, port `3000`, path `/`, HTTPS activé.
 3. Onglet **Environment** (recommandé) :
 

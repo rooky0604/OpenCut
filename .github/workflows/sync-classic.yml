@@ -1,0 +1,176 @@
+# Keeps the deployed "main" branch (open.rooky.fr, Dokploy) up to date with
+# opencut-app/opencut-classic, without manual work:
+#   1. every night, fetch upstream and stop if there is nothing new;
+#   2. merge it into "main": upstream wins everywhere, except the rooky-tv
+#      Discord login, the logout button and the Dokploy config, which are kept;
+#   3. build the web app exactly like the Dockerfile does;
+#   4. only if everything passes, push "main" -> Dokploy redeploys.
+# On a merge conflict or a broken build nothing is pushed (the site keeps
+# running the previous version) and a GitHub issue explains what happened.
+name: Sync OpenCut classic
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: sync-classic
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Fetch upstream
+        id: upstream
+        run: |
+          git remote add upstream https://github.com/opencut-app/opencut-classic.git
+          git fetch --no-tags upstream main
+          count=$(git rev-list --count HEAD..upstream/main)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "New upstream commits: $count"
+
+      # Upstream always wins, except for what we own: the rooky-tv Discord login,
+      # the logout button and the Dokploy deployment config (restored as-is).
+      - name: Merge upstream into main (upstream wins)
+        if: steps.upstream.outputs.count != '0'
+        env:
+          KEEP_PATHS: >-
+            apps/web/src/access
+            apps/web/src/app/access
+            apps/web/src/proxy.ts
+            apps/web/src/components/logout-button.tsx
+            docker-compose.yml
+            apps/web/Dockerfile
+            DOKPLOY.md
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          ours=$(git rev-parse HEAD)
+          git merge --no-commit --no-ff -X theirs upstream/main || true
+          # Conflicts -X theirs cannot settle (deleted/renamed files): take upstream's state.
+          for f in $(git diff --name-only --diff-filter=U); do
+            if git cat-file -e "upstream/main:$f" 2>/dev/null; then
+              git checkout upstream/main -- "$f"
+            else
+              git rm -q --cached "$f" && rm -f "$f"
+            fi
+          done
+          # Our own pieces, kept exactly as they were.
+          for p in $KEEP_PATHS; do
+            git checkout "$ours" -- "$p"
+          done
+          git add -A
+          git commit -q --no-edit -m "Sync with opencut-app/opencut-classic" || echo "Nothing to commit"
+
+      # The logout button lives inside upstream files: if upstream rewrote one of
+      # them, re-apply our original change (commit f93093f7) to that file.
+      - name: Re-apply logout button where upstream removed it
+        if: steps.upstream.outputs.count != '0'
+        run: |
+          reapply() {
+            file="$1"; marker="$2"
+            if [ -f "$file" ] && ! grep -q "$marker" "$file"; then
+              echo "Re-applying logout button in $file"
+              if ! git show f93093f7 -- "$file" | git apply --3way; then
+                # Upstream rewrote the same lines: keep upstream's file, carry on.
+                git checkout upstream/main -- "$file"
+                echo "- Bouton de déconnexion non remis dans \`$file\` (fichier réécrit par la version officielle)." >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
+          }
+          reapply apps/web/src/components/header.tsx LogoutButton
+          reapply apps/web/src/app/projects/page.tsx LogoutButton
+          reapply apps/web/src/components/editor/editor-header.tsx LOGOUT_URL
+          test -f apps/web/src/proxy.ts
+          test -f apps/web/src/app/access/route.ts
+          git add -A
+          git commit -q -m "Keep logout button after upstream sync" || true
+
+      - name: Setup Bun
+        if: steps.upstream.outputs.count != '0'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Build check (same as Dockerfile)
+        if: steps.upstream.outputs.count != '0'
+        env:
+          NODE_ENV: production
+          NEXT_TELEMETRY_DISABLED: "1"
+          DATABASE_URL: postgresql://opencut:opencut@localhost:5432/opencut
+          BETTER_AUTH_SECRET: build-time-secret
+          UPSTASH_REDIS_REST_URL: http://localhost:8079
+          UPSTASH_REDIS_REST_TOKEN: example_token
+          NEXT_PUBLIC_SITE_URL: https://open.rooky.fr
+          NEXT_PUBLIC_MARBLE_API_URL: https://api.marblecms.com
+          MARBLE_WORKSPACE_KEY: build-placeholder
+          FREESOUND_CLIENT_ID: ""
+          FREESOUND_API_KEY: ""
+        run: |
+          bun install
+          cd apps/web
+          bun run build
+
+      - name: Push main (Dokploy redeploys)
+        if: steps.upstream.outputs.count != '0'
+        run: git push origin HEAD:main
+
+      - name: Report failure in an issue
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = "Synchronisation OpenCut classic échouée";
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = [
+              "La mise à jour automatique depuis opencut-app/opencut-classic a échoué (conflit de fusion ou build cassé).",
+              "",
+              "**Rien n'a été poussé : le site continue de tourner sur la version précédente.**",
+              "",
+              `Détails : ${run}`,
+              "",
+              "Une nouvelle tentative a lieu chaque nuit ; cette issue se ferme toute seule dès qu'une synchronisation réussit.",
+            ].join("\n");
+            const { data: open } = await github.rest.issues.listForRepo({
+              ...context.repo, state: "open", per_page: 100,
+            });
+            const existing = open.find((issue) => issue.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({
+                ...context.repo, issue_number: existing.number, body: `Nouvel échec : ${run}`,
+              });
+            } else {
+              await github.rest.issues.create({ ...context.repo, title, body });
+            }
+
+      - name: Close failure issue after a successful sync
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = "Synchronisation OpenCut classic échouée";
+            const { data: open } = await github.rest.issues.listForRepo({
+              ...context.repo, state: "open", per_page: 100,
+            });
+            for (const issue of open.filter((i) => i.title === title)) {
+              await github.rest.issues.createComment({
+                ...context.repo, issue_number: issue.number,
+                body: "Synchronisation réussie, problème résolu.",
+              });
+              await github.rest.issues.update({
+                ...context.repo, issue_number: issue.number, state: "closed",
+              });
+            }
