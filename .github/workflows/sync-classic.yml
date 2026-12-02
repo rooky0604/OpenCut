@@ -1,0 +1,126 @@
+# Keeps the deployed "classic" branch (open.rooky.fr, Dokploy) up to date with
+# opencut-app/opencut-classic, without manual work:
+#   1. every night, fetch upstream and stop if there is nothing new;
+#   2. merge it into "classic" (our Dokploy/SSO changes are kept);
+#   3. build the web app exactly like the Dockerfile does;
+#   4. only if everything passes, push "classic" -> Dokploy redeploys.
+# On a merge conflict or a broken build nothing is pushed (the site keeps
+# running the previous version) and a GitHub issue explains what happened.
+# Lives on "main" because scheduled workflows only run from the default branch.
+name: Sync OpenCut classic
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: sync-classic
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout classic
+        uses: actions/checkout@v4
+        with:
+          ref: classic
+          fetch-depth: 0
+
+      - name: Fetch upstream
+        id: upstream
+        run: |
+          git remote add upstream https://github.com/opencut-app/opencut-classic.git
+          git fetch --no-tags upstream main
+          count=$(git rev-list --count HEAD..upstream/main)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
+          echo "New upstream commits: $count"
+
+      - name: Merge upstream into classic
+        if: steps.upstream.outputs.count != '0'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --no-edit upstream/main -m "Sync with opencut-app/opencut-classic"
+
+      - name: Setup Bun
+        if: steps.upstream.outputs.count != '0'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Build check (same as Dockerfile)
+        if: steps.upstream.outputs.count != '0'
+        env:
+          NODE_ENV: production
+          NEXT_TELEMETRY_DISABLED: "1"
+          DATABASE_URL: postgresql://opencut:opencut@localhost:5432/opencut
+          BETTER_AUTH_SECRET: build-time-secret
+          UPSTASH_REDIS_REST_URL: http://localhost:8079
+          UPSTASH_REDIS_REST_TOKEN: example_token
+          NEXT_PUBLIC_SITE_URL: https://open.rooky.fr
+          NEXT_PUBLIC_MARBLE_API_URL: https://api.marblecms.com
+          MARBLE_WORKSPACE_KEY: build-placeholder
+          FREESOUND_CLIENT_ID: ""
+          FREESOUND_API_KEY: ""
+        run: |
+          bun install
+          cd apps/web
+          bun run build
+
+      - name: Push classic (Dokploy redeploys)
+        if: steps.upstream.outputs.count != '0'
+        run: git push origin HEAD:classic
+
+      - name: Report failure in an issue
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = "Synchronisation OpenCut classic échouée";
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const body = [
+              "La mise à jour automatique depuis opencut-app/opencut-classic a échoué (conflit de fusion ou build cassé).",
+              "",
+              "**Rien n'a été poussé : le site continue de tourner sur la version précédente.**",
+              "",
+              `Détails : ${run}`,
+              "",
+              "Une nouvelle tentative a lieu chaque nuit ; cette issue se ferme toute seule dès qu'une synchronisation réussit.",
+            ].join("\n");
+            const { data: open } = await github.rest.issues.listForRepo({
+              ...context.repo, state: "open", per_page: 100,
+            });
+            const existing = open.find((issue) => issue.title === title);
+            if (existing) {
+              await github.rest.issues.createComment({
+                ...context.repo, issue_number: existing.number, body: `Nouvel échec : ${run}`,
+              });
+            } else {
+              await github.rest.issues.create({ ...context.repo, title, body });
+            }
+
+      - name: Close failure issue after a successful sync
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = "Synchronisation OpenCut classic échouée";
+            const { data: open } = await github.rest.issues.listForRepo({
+              ...context.repo, state: "open", per_page: 100,
+            });
+            for (const issue of open.filter((i) => i.title === title)) {
+              await github.rest.issues.createComment({
+                ...context.repo, issue_number: issue.number,
+                body: "Synchronisation réussie, problème résolu.",
+              });
+              await github.rest.issues.update({
+                ...context.repo, issue_number: issue.number, state: "closed",
+              });
+            }
