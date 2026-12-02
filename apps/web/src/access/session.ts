@@ -1,11 +1,11 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
- * Site access reserved to rooky-tv moderators (or higher).
- * Login with Discord (same application as the bot), then bot.rooky.fr decides.
- * Variables: DISCORD_CLIENT_ID, DISCORD_OAUTH_CLIENT_SECRET, DISCORD_OWNER_ID (same as
- * the bot), ROOKY_API_KEY (key for the bot.rooky.fr /api/v1/access API),
- * ROOKY_API_URL (default https://bot.rooky.fr), ROOKY_MIN_ROLE (default moderator).
+ * Site access through rooky-tv single sign-on (same flow as the redirection
+ * sites' "Accès modo"): /access/login sends the visitor to
+ * <ROOKY_URL>/sso?app=<ROOKY_APP>&state=..., bot.rooky.fr logs them in with
+ * Discord, checks their role and comes back to /access/callback with a token
+ * signed with the app key (ROOKY_API_KEY, declared in EXTERNAL_APPS there).
  */
 export const ACCESS_COOKIE = "oc_access";
 export const STATE_COOKIE = "oc_access_state";
@@ -20,55 +20,84 @@ export function getSiteUrl(): string {
 	).replace(/\/$/, "");
 }
 
-export function getDiscordConfig() {
-	const clientId = process.env.DISCORD_CLIENT_ID;
-	const clientSecret = process.env.DISCORD_OAUTH_CLIENT_SECRET;
+export function getAccessConfig() {
 	const apiKey = process.env.ROOKY_API_KEY;
-	if (!clientId || !clientSecret || !apiKey) return null;
-	const ownerIds = (process.env.DISCORD_OWNER_ID ?? "")
-		.split(",")
-		.map((id) => id.trim())
-		.filter(Boolean);
-	const siteUrl = getSiteUrl();
-	const apiUrl = (process.env.ROOKY_API_URL || "https://bot.rooky.fr").replace(
-		/\/$/,
-		"",
-	);
-	const minRole = process.env.ROOKY_MIN_ROLE || "moderator";
+	if (!apiKey || apiKey.length < 24) return null;
 	return {
-		clientId,
-		clientSecret,
 		apiKey,
-		apiUrl,
-		minRole,
-		ownerIds,
-		redirectUri: `${siteUrl}/access/callback`,
+		appName: process.env.ROOKY_APP || "opencut",
+		rookyUrl: (process.env.ROOKY_URL || "https://bot.rooky.fr").replace(/\/$/, ""),
 	};
 }
 
-function getSecret(): string {
-	return process.env.BETTER_AUTH_SECRET || process.env.ROOKY_API_KEY || "";
+function hmac(key: string, payload: string): string {
+	return createHmac("sha256", key).update(payload).digest("base64url");
 }
 
-function sign(payload: string): string {
-	return createHmac("sha256", getSecret()).update(payload).digest("base64url");
+function safeEqual(a: string, b: string): boolean {
+	const bufA = Buffer.from(a);
+	const bufB = Buffer.from(b);
+	return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
+
+export interface SsoClaims {
+	u: string;
+	n?: string;
+	r?: string;
+	s: string;
+	app: string;
+	e: number;
+}
+
+/** Verify the token sent back by rooky-tv /sso (signature, app, state, expiry). */
+export function verifySsoToken(
+	token: string,
+	expectedState: string,
+): SsoClaims | null {
+	const config = getAccessConfig();
+	if (!config || !expectedState) return null;
+	const [payload, signature] = token.split(".");
+	if (!payload || !signature) return null;
+	if (!safeEqual(signature, hmac(config.apiKey, payload))) return null;
+	let claims: SsoClaims;
+	try {
+		claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+	} catch {
+		return null;
+	}
+	if (
+		!claims ||
+		claims.app !== config.appName ||
+		!/^\d{5,25}$/.test(String(claims.u)) ||
+		!safeEqual(String(claims.s ?? ""), expectedState) ||
+		!(claims.e > Date.now())
+	) {
+		return null;
+	}
+	return claims;
+}
+
+/**
+ * Signing key for session cookies. Mixes in the app key so sessions stay
+ * unforgeable even if BETTER_AUTH_SECRET is left at its public default.
+ */
+function getSessionSecret(): string {
+	return `session|${process.env.BETTER_AUTH_SECRET}|${process.env.ROOKY_API_KEY}`;
 }
 
 export function createSessionToken(userId: string): string {
 	const expires = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
 	const payload = `${userId}.${expires}`;
-	return `${payload}.${sign(payload)}`;
+	return `${payload}.${hmac(getSessionSecret(), payload)}`;
 }
 
 export function isValidSessionToken(token: string | undefined): boolean {
-	if (!token) return false;
+	if (!token || !getAccessConfig()) return false;
 	const parts = token.split(".");
 	if (parts.length !== 3) return false;
 	const [userId, expires, signature] = parts;
 	if (Number(expires) * 1000 < Date.now()) return false;
-	const expected = Buffer.from(sign(`${userId}.${expires}`));
-	const actual = Buffer.from(signature);
-	return expected.length === actual.length && timingSafeEqual(expected, actual);
+	return safeEqual(signature, hmac(getSessionSecret(), `${userId}.${expires}`));
 }
 
 /** Only allow same-site relative paths as post-login redirect targets. */

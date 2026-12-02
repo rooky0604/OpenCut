@@ -62,14 +62,11 @@ services:
       - MARBLE_WORKSPACE_KEY=${MARBLE_WORKSPACE_KEY:-placeholder}
       - FREESOUND_CLIENT_ID=${FREESOUND_CLIENT_ID:-}
       - FREESOUND_API_KEY=${FREESOUND_API_KEY:-}
-      # Access reserved to rooky-tv moderators (same variable names as the bot)
+      # Login through rooky-tv single sign-on (bot.rooky.fr /sso, app declared in EXTERNAL_APPS there)
       - SITE_URL=${SITE_URL:-https://open.rooky.fr}
-      - DISCORD_CLIENT_ID=${DISCORD_CLIENT_ID:-}
-      - DISCORD_OAUTH_CLIENT_SECRET=${DISCORD_OAUTH_CLIENT_SECRET:-}
-      - DISCORD_OWNER_ID=${DISCORD_OWNER_ID:-}
       - ROOKY_API_KEY=${ROOKY_API_KEY:-}
-      - ROOKY_API_URL=${ROOKY_API_URL:-https://bot.rooky.fr}
-      - ROOKY_MIN_ROLE=${ROOKY_MIN_ROLE:-moderator}
+      - ROOKY_APP=${ROOKY_APP:-opencut}
+      - ROOKY_URL=${ROOKY_URL:-https://bot.rooky.fr}
     depends_on:
       db:
         condition: service_healthy

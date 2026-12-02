@@ -20,7 +20,7 @@ export function renderAccessPage({
 	title: string;
 	message: string;
 	isError?: boolean;
-	buttonHref: string;
+	buttonHref?: string;
 	buttonLabel?: string;
 	status?: number;
 }): Response {
@@ -59,8 +59,8 @@ export function renderAccessPage({
 	<h1>${escapeHtml(title)}</h1>
 	<p>Accès réservé aux modérateurs de rooky-tv.</p>
 	${isError ? `<div class="error" role="alert">${escapeHtml(message)}</div>` : `<p style="margin-top:8px">${escapeHtml(message)}</p>`}
-	<a class="btn" href="${escapeHtml(buttonHref)}">${DISCORD_ICON}<span>${escapeHtml(buttonLabel)}</span></a>
-	<p class="hint">Ton rôle est vérifié par bot.rooky.fr.</p>
+	${buttonHref ? `<a class="btn" href="${escapeHtml(buttonHref)}">${DISCORD_ICON}<span>${escapeHtml(buttonLabel)}</span></a>` : ""}
+	<p class="hint">Connexion via bot.rooky.fr</p>
 </main>
 </body>
 </html>`;

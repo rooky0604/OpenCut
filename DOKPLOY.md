@@ -19,19 +19,15 @@ déploiement, il faut supprimer le volume `postgres_data`.
 
 ## Accès réservé aux modérateurs rooky-tv
 
-Connexion Discord (même application que le bot), puis l'API de bot.rooky.fr
-(`POST /api/v1/access`) décide : propriétaire, administrateurs et modérateurs
-actifs ont accès.
+La connexion passe par bot.rooky.fr, comme « Accès modo » des sites
+redirection : la page de connexion d'OpenCut envoie sur `bot.rooky.fr/sso`, qui
+connecte la personne avec Discord, vérifie son rôle (modérateur ou plus) et la
+renvoie avec un jeton signé. Sans connexion, rien n'est accessible.
 
-```
-DISCORD_CLIENT_ID=<identique au bot>
-DISCORD_OAUTH_CLIENT_SECRET=<identique au bot>
-DISCORD_OWNER_ID=<identique au bot>
-ROOKY_API_KEY=<la clé « opencut » déclarée dans EXTERNAL_API_KEYS sur bot.rooky.fr>
-```
+Une seule clé, la même des deux côtés :
 
-Côté bot.rooky.fr : `EXTERNAL_API_KEYS=opencut:<même clé>`.
-`DISCORD_TOKEN` et `GUILD_ID` peuvent être présents, ils ne sont pas utilisés.
-Dans le portail développeur Discord (OAuth2 → Redirects), ajouter
-`https://open.rooky.fr/access/callback`. La session dure 24 h.
-Tant que ces variables sont vides, le site reste ouvert.
+- bot.rooky.fr : `EXTERNAL_APPS=opencut|https://open.rooky.fr|<clé>|moderator`
+- OpenCut (Dokploy) : `ROOKY_API_KEY=<clé>`
+
+Aucune variable Discord n'est nécessaire côté OpenCut. La session dure 24 h.
+Tant que `ROOKY_API_KEY` est vide, la page affiche « Connexion indisponible ».

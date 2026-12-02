@@ -1,18 +1,17 @@
 import { type NextRequest, NextResponse } from "next/server";
 import {
 	ACCESS_COOKIE,
-	getDiscordConfig,
+	getAccessConfig,
+	getSiteUrl,
 	isValidSessionToken,
 } from "@/access/session";
 
 /**
- * Site-wide access gate: Discord login restricted to members of a guild
- * (optionally with given roles). Disabled when Discord env vars are not set.
+ * Site-wide access gate. Fail-closed: nothing but the login page is reachable
+ * without a valid session, even when the access configuration is missing.
  */
 export function proxy(request: NextRequest) {
-	if (!getDiscordConfig()) return NextResponse.next();
-
-	if (isValidSessionToken(request.cookies.get(ACCESS_COOKIE)?.value)) {
+	if (getAccessConfig() && isValidSessionToken(request.cookies.get(ACCESS_COOKIE)?.value)) {
 		return NextResponse.next();
 	}
 
@@ -20,7 +19,7 @@ export function proxy(request: NextRequest) {
 		return new NextResponse("Unauthorized", { status: 401 });
 	}
 
-	const loginUrl = new URL("/access", request.url);
+	const loginUrl = new URL("/access", getSiteUrl());
 	loginUrl.search = new URLSearchParams({
 		next: request.nextUrl.pathname + request.nextUrl.search,
 	}).toString();
