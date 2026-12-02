@@ -1,7 +1,8 @@
 # Keeps the deployed "classic" branch (open.rooky.fr, Dokploy) up to date with
 # opencut-app/opencut-classic, without manual work:
 #   1. every night, fetch upstream and stop if there is nothing new;
-#   2. merge it into "classic" (our Dokploy/SSO changes are kept);
+#   2. merge it into "classic": upstream wins everywhere, except the rooky-tv
+#      Discord login, the logout button and the Dokploy config, which are kept;
 #   3. build the web app exactly like the Dockerfile does;
 #   4. only if everything passes, push "classic" -> Dokploy redeploys.
 # On a merge conflict or a broken build nothing is pushed (the site keeps
@@ -42,12 +43,62 @@ jobs:
           echo "count=$count" >> "$GITHUB_OUTPUT"
           echo "New upstream commits: $count"
 
-      - name: Merge upstream into classic
+      # Upstream always wins, except for what we own: the rooky-tv Discord login,
+      # the logout button and the Dokploy deployment config (restored as-is).
+      - name: Merge upstream into classic (upstream wins)
         if: steps.upstream.outputs.count != '0'
+        env:
+          KEEP_PATHS: >-
+            apps/web/src/access
+            apps/web/src/app/access
+            apps/web/src/proxy.ts
+            apps/web/src/components/logout-button.tsx
+            docker-compose.yml
+            apps/web/Dockerfile
+            DOKPLOY.md
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git merge --no-edit upstream/main -m "Sync with opencut-app/opencut-classic"
+          ours=$(git rev-parse HEAD)
+          git merge --no-commit --no-ff -X theirs upstream/main || true
+          # Conflicts -X theirs cannot settle (deleted/renamed files): take upstream's state.
+          for f in $(git diff --name-only --diff-filter=U); do
+            if git cat-file -e "upstream/main:$f" 2>/dev/null; then
+              git checkout upstream/main -- "$f"
+            else
+              git rm -q --cached "$f" && rm -f "$f"
+            fi
+          done
+          # Our own pieces, kept exactly as they were.
+          for p in $KEEP_PATHS; do
+            git checkout "$ours" -- "$p"
+          done
+          git add -A
+          git commit -q --no-edit -m "Sync with opencut-app/opencut-classic" || echo "Nothing to commit"
+
+      # The logout button lives inside upstream files: if upstream rewrote one of
+      # them, re-apply our original change (commit f93093f7) to that file.
+      - name: Re-apply logout button where upstream removed it
+        if: steps.upstream.outputs.count != '0'
+        run: |
+          reapply() {
+            file="$1"; marker="$2"
+            if [ -f "$file" ] && ! grep -q "$marker" "$file"; then
+              echo "Re-applying logout button in $file"
+              if ! git show f93093f7 -- "$file" | git apply --3way; then
+                # Upstream rewrote the same lines: keep upstream's file, carry on.
+                git checkout upstream/main -- "$file"
+                echo "- Bouton de déconnexion non remis dans \`$file\` (fichier réécrit par la version officielle)." >> "$GITHUB_STEP_SUMMARY"
+              fi
+            fi
+          }
+          reapply apps/web/src/components/header.tsx LogoutButton
+          reapply apps/web/src/app/projects/page.tsx LogoutButton
+          reapply apps/web/src/components/editor/editor-header.tsx LOGOUT_URL
+          test -f apps/web/src/proxy.ts
+          test -f apps/web/src/app/access/route.ts
+          git add -A
+          git commit -q -m "Keep logout button after upstream sync" || true
 
       - name: Setup Bun
         if: steps.upstream.outputs.count != '0'
