@@ -21,7 +21,12 @@ import { DEFAULT_LOGO_URL } from "@/site/brand";
 import { SOCIAL_LINKS } from "@/site/social";
 import { toast } from "sonner";
 import { useEditor } from "@/editor/use-editor";
-import { CommandIcon, Logout05Icon } from "@hugeicons/core-free-icons";
+import {
+	CommandIcon,
+	Logout05Icon,
+	LogoutSquare01Icon,
+} from "@hugeicons/core-free-icons";
+import { LOGOUT_URL } from "../logout-button";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ShortcutsDialog } from "@/actions/components/shortcuts-dialog";
 import Image from "next/image";
@@ -64,6 +69,20 @@ function ProjectDropdown() {
 		} finally {
 			editor.project.closeProject();
 			router.push("/projects");
+		}
+	};
+
+	// Save the project like "Exit project", then end the rooky-tv access session.
+	const handleLogout = async () => {
+		if (isExiting) return;
+		setIsExiting(true);
+		try {
+			await editor.project.prepareExit();
+		} catch (error) {
+			console.error("Failed to prepare project exit:", error);
+		} finally {
+			editor.project.closeProject();
+			window.location.href = LOGOUT_URL;
 		}
 	};
 
@@ -135,6 +154,14 @@ function ProjectDropdown() {
 						icon={<HugeiconsIcon icon={CommandIcon} />}
 					>
 						Shortcuts
+					</DropdownMenuItem>
+
+					<DropdownMenuItem
+						onClick={handleLogout}
+						disabled={isExiting}
+						icon={<HugeiconsIcon icon={LogoutSquare01Icon} />}
+					>
+						Déconnexion
 					</DropdownMenuItem>
 
 					<DropdownMenuSeparator />

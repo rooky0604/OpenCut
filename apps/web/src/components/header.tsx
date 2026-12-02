@@ -7,6 +7,7 @@ import { Button } from "./ui/button";
 import { ArrowRight } from "lucide-react";
 import Image from "next/image";
 import { ThemeToggle } from "./theme-toggle";
+import { LOGOUT_URL, LogoutButton } from "./logout-button";
 import {
 	Copy01Icon,
 	Download01Icon,
@@ -130,6 +131,7 @@ export function Header() {
 								<ArrowRight className="size-4" />
 							</Button>
 						</Link>
+						<LogoutButton className="bg-background text-sm" />
 						<ThemeToggle />
 					</div>
 				</div>
@@ -181,6 +183,9 @@ export function Header() {
 									</Link>
 								</motion.div>
 							))}
+							<a href={LOGOUT_URL} className="text-2xl font-semibold">
+								Déconnexion
+							</a>
 						</nav>
 						<ThemeToggle
 							className="absolute right-8 bottom-8 size-10"
