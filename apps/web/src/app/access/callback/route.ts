@@ -6,16 +6,18 @@ import {
 	createSessionToken,
 	getDiscordConfig,
 	sanitizeNextPath,
+	getSiteUrl,
 } from "@/access/session";
+import { renderAccessPage } from "@/access/page";
 
 function deny(message: string, status = 403) {
-	const html = `<!doctype html><meta charset="utf-8"><title>Accès refusé</title>
-<body style="font-family:system-ui;background:#111;color:#eee;display:grid;place-items:center;height:100vh;margin:0">
-<div style="text-align:center"><h1>Accès refusé</h1><p>${message}</p>
-<p><a style="color:#8ab4ff" href="/access/login">Réessayer</a></p></div></body>`;
-	return new NextResponse(html, {
+	return renderAccessPage({
+		title: "Accès refusé",
+		message,
+		isError: true,
+		buttonHref: "/access/login",
+		buttonLabel: "Réessayer avec Discord",
 		status,
-		headers: { "content-type": "text/html; charset=utf-8" },
 	});
 }
 
@@ -44,7 +46,7 @@ async function checkWithBotSite(
 
 export async function GET(request: NextRequest) {
 	const config = getDiscordConfig();
-	if (!config) return NextResponse.redirect(new URL("/", request.url));
+	if (!config) return NextResponse.redirect(new URL("/", getSiteUrl()));
 
 	const code = request.nextUrl.searchParams.get("code");
 	const state = request.nextUrl.searchParams.get("state");

@@ -11,6 +11,15 @@ export const ACCESS_COOKIE = "oc_access";
 export const STATE_COOKIE = "oc_access_state";
 export const SESSION_TTL_SECONDS = 60 * 60 * 24;
 
+/** Public base URL of the site (route handlers behind a proxy only see the internal host). */
+export function getSiteUrl(): string {
+	return (
+		process.env.SITE_URL ||
+		process.env.NEXT_PUBLIC_SITE_URL ||
+		"http://localhost:3000"
+	).replace(/\/$/, "");
+}
+
 export function getDiscordConfig() {
 	const clientId = process.env.DISCORD_CLIENT_ID;
 	const clientSecret = process.env.DISCORD_OAUTH_CLIENT_SECRET;
@@ -20,11 +29,7 @@ export function getDiscordConfig() {
 		.split(",")
 		.map((id) => id.trim())
 		.filter(Boolean);
-	const siteUrl = (
-		process.env.SITE_URL ??
-		process.env.NEXT_PUBLIC_SITE_URL ??
-		"http://localhost:3000"
-	).replace(/\/$/, "");
+	const siteUrl = getSiteUrl();
 	const apiUrl = (process.env.ROOKY_API_URL || "https://bot.rooky.fr").replace(
 		/\/$/,
 		"",

@@ -20,7 +20,7 @@ export function proxy(request: NextRequest) {
 		return new NextResponse("Unauthorized", { status: 401 });
 	}
 
-	const loginUrl = new URL("/access/login", request.url);
+	const loginUrl = new URL("/access", request.url);
 	loginUrl.search = new URLSearchParams({
 		next: request.nextUrl.pathname + request.nextUrl.search,
 	}).toString();
@@ -28,6 +28,8 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-	// Everything except the login flow, the health check and static build assets
-	matcher: ["/((?!access/|api/health$|_next/static|_next/image|favicon).*)"],
+	// Everything except the login pages, the health check and static assets
+	matcher: [
+		"/((?!access(?:/|$)|api/health$|_next/static|_next/image|favicon|logos/).*)",
+	],
 };

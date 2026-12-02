@@ -4,11 +4,12 @@ import {
 	STATE_COOKIE,
 	getDiscordConfig,
 	sanitizeNextPath,
+	getSiteUrl,
 } from "@/access/session";
 
 export function GET(request: NextRequest) {
 	const config = getDiscordConfig();
-	if (!config) return NextResponse.redirect(new URL("/", request.url));
+	if (!config) return NextResponse.redirect(new URL("/", getSiteUrl()));
 
 	const next = sanitizeNextPath(request.nextUrl.searchParams.get("next"));
 	const state = randomBytes(16).toString("hex");
